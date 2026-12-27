@@ -1,0 +1,155 @@
+//! Small UI building blocks: single-line input and layout helpers.
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Frame;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
+
+#[derive(Debug, Clone, Default)]
+pub struct TextInput {
+    pub value: String,
+    /// Cursor as a character index.
+    cursor: usize,
+}
+
+impl TextInput {
+    pub fn new(value: impl Into<String>) -> Self {
+        let value = value.into();
+        let cursor = value.chars().count();
+        Self { value, cursor }
+    }
+
+    pub fn set(&mut self, value: impl Into<String>) {
+        *self = Self::new(value);
+    }
+
+    fn byte_pos(&self, char_idx: usize) -> usize {
+        self.value
+            .char_indices()
+            .nth(char_idx)
+            .map(|(b, _)| b)
+            .unwrap_or(self.value.len())
+    }
+
+    /// Handles editing keys. Returns true if the key was consumed.
+    pub fn handle(&mut self, key: &KeyEvent) -> bool {
+        let len = self.value.chars().count();
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        match key.code {
+            KeyCode::Char('u') if ctrl => {
+                self.value.drain(..self.byte_pos(self.cursor));
+                self.cursor = 0;
+            }
+            KeyCode::Char('a') if ctrl => self.cursor = 0,
+            KeyCode::Char('e') if ctrl => self.cursor = len,
+            KeyCode::Char(_) if ctrl => return false,
+            KeyCode::Char(c) => {
+                let b = self.byte_pos(self.cursor);
+                self.value.insert(b, c);
+                self.cursor += 1;
+            }
+            KeyCode::Backspace if self.cursor > 0 => {
+                self.cursor -= 1;
+                let b = self.byte_pos(self.cursor);
+                self.value.remove(b);
+            }
+            KeyCode::Backspace => {}
+            KeyCode::Delete if self.cursor < len => {
+                let b = self.byte_pos(self.cursor);
+                self.value.remove(b);
+            }
+            KeyCode::Delete => {}
+            KeyCode::Left => self.cursor = self.cursor.saturating_sub(1),
+            KeyCode::Right => self.cursor = (self.cursor + 1).min(len),
+            KeyCode::Home => self.cursor = 0,
+            KeyCode::End => self.cursor = len,
+            _ => return false,
+        }
+        true
+    }
+
+    /// Draws the value on one line and places the cursor when focused.
+    pub fn render(&self, f: &mut Frame, area: Rect, focused: bool) {
+        let width = area.width.saturating_sub(1) as usize;
+        let skip = self.cursor.saturating_sub(width);
+        let visible: String = self.value.chars().skip(skip).take(width + 1).collect();
+        let style = if focused {
+            Style::default().bg(Color::DarkGray)
+        } else {
+            Style::default()
+        };
+        f.render_widget(Paragraph::new(visible).style(style), area);
+        if focused {
+            f.set_cursor_position(Position::new(area.x + (self.cursor - skip) as u16, area.y));
+        }
+    }
+}
+
+pub fn centered(area: Rect, w: u16, h: u16) -> Rect {
+    let w = w.min(area.width);
+    let h = h.min(area.height);
+    Rect::new(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h)
+}
+
+/// Footer line made of (key, description) pairs.
+pub fn hints(pairs: &[(&str, &str)]) -> Line<'static> {
+    let mut spans = Vec::new();
+    for (i, (k, d)) in pairs.iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::styled(" · ", Style::default().fg(Color::DarkGray)));
+        }
+        spans.push(Span::styled(
+            k.to_string(),
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::raw(format!(" {d}")));
+    }
+    Line::from(spans)
+}
+
+pub fn fmt_duration(secs: f64) -> String {
+    let s = secs.max(0.0).round() as u64;
+    format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+}
+
+pub fn fmt_size(bytes: u64) -> String {
+    let b = bytes as f64;
+    if b >= 1e9 { format!("{:.2} GB", b / 1e9) } else { format!("{:.1} MB", b / 1e6) }
+}
+
+/// Bytes per second as Mbit/s, the unit of the bandwidth limit.
+pub fn fmt_speed(bytes: f64) -> String {
+    format!("{:.1} Mbit/s", bytes * 8.0 / 1e6)
+}
+
+pub fn selected_style() -> Style {
+    Style::default().bg(Color::Blue).fg(Color::White).add_modifier(Modifier::BOLD)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::KeyEvent;
+
+    fn k(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn editing_with_umlauts() {
+        let mut t = TextInput::new("Bär");
+        t.handle(&k(KeyCode::Left));
+        t.handle(&k(KeyCode::Backspace));
+        assert_eq!(t.value, "Br");
+        t.handle(&k(KeyCode::Char('ö')));
+        assert_eq!(t.value, "Bör");
+        t.handle(&k(KeyCode::End));
+        t.handle(&k(KeyCode::Char('!')));
+        assert_eq!(t.value, "Bör!");
+        t.handle(&k(KeyCode::Home));
+        t.handle(&k(KeyCode::Delete));
+        assert_eq!(t.value, "ör!");
+    }
+}

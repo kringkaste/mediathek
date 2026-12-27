@@ -1,0 +1,89 @@
+# mediathek – example configuration
+# Location: ~/.config/mediathek/config.toml (created with defaults on first start);
+# override it with --config or $MEDIATHEK_CONFIG
+
+# UI language: "auto" (from LC_ALL, LC_MESSAGES, LANG), "de" or "en"
+language = "auto"
+
+[tools]
+ffmpeg = "ffmpeg"
+ffprobe = "ffprobe"
+
+[paths]
+# Default target directory
+# target = "/srv/archive/mediathek"
+# Database, logs and lock file; must be the same for the TUI and the services
+# (default: ~/.local/state/mediathek)
+# state = "/var/lib/mediathek"
+
+[search]
+# Default filter for every search and subscription, in search syntax:
+#   -!channel -#topic -+title -word   exclude
+#   >5 <120                           duration in minutes
+#   !channel                          only these channels
+# Terms that a search names explicitly win. Example: "-!ORF -!ARTE.FR -Wetter >5"
+filter = ""
+
+[download]
+# "standalone": the TUI downloads by itself
+# "service": `mediathek download` runs as a service, the TUI only gives orders
+mode = "standalone"
+# Number of simultaneous downloads
+parallel = 1
+# "hd", "normal" or "low"; falls back to the next best one
+quality = "hd"
+# Embed subtitles as an SRT track
+subtitles = true
+# Attempts per download on network errors
+attempts = 3
+
+[network]
+# Bandwidth limit for all downloads together in Mbit/s, 0 = unlimited.
+# Can be changed in the queue while downloads are running (key b).
+limit_mbit = 0.0
+# Sent to the search API and the CDNs. Empty = "mediathek/<version>"
+user_agent = ""
+
+[naming]
+# Placeholders: {topic} {title} {channel} {date} {season} {episode}; pad numbers with :02
+# A / creates subdirectories, .mkv is appended.
+# Numbered episodes:
+template = "{topic}/Season {season:02}/{topic} - S{season:02}E{episode:02}"
+# Everything without season and episode:
+dated_template = "{topic}/{topic} - {date} - {title}"
+# Movie mode (F5 on the target screen), every video has its own title:
+movie_template = "{title}/{title}"
+# \ : * ? " < > | are replaced by - (SMB/Windows compatible)
+windows_safe = true
+
+[notify]
+# Shell command (sh -c) run when the queue is done and for the events below. Empty = no notification.
+# Test it with: mediathek --test-notify
+#
+# Environment variables for the command:
+#   MEDIATHEK_EVENT    finished | item_failed | new_hits | search_failed
+#   MEDIATHEK_STATUS   ok | errors (finished), ok (new_hits) or failed (item_failed, search_failed)
+#   MEDIATHEK_TITLE    short subject (ASCII only, safe for headers)
+#   MEDIATHEK_SUMMARY  a single line
+#   MEDIATHEK_BODY     multi-line, including the list of downloads, hits or errors
+#   MEDIATHEK_HOST
+#   finished only:    MEDIATHEK_TOTAL, MEDIATHEK_DONE, MEDIATHEK_FAILED, MEDIATHEK_SKIPPED, MEDIATHEK_RUNTIME
+#   item_failed only: MEDIATHEK_VIDEO, MEDIATHEK_DEST, MEDIATHEK_MESSAGE, MEDIATHEK_LOG
+#   new_hits only:    MEDIATHEK_NEW (number), MEDIATHEK_SUBSCRIPTIONS (names)
+#   search_failed only: MEDIATHEK_SUBSCRIPTIONS
+#
+# Example ntfy (push to your phone; choose the topic name like a password or use your own server):
+# command = 'curl -fsS -m 20 -H "Title: $MEDIATHEK_TITLE" -H "Tags: $MEDIATHEK_STATUS" -d "$MEDIATHEK_BODY" https://ntfy.sh/MY-SECRET-TOPIC'
+#
+# Example e-mail via sendmail:
+# command = 'printf "To: %s\nSubject: %s\nContent-Type: text/plain; charset=UTF-8\n\n%s\n" "me@example.org" "$MEDIATHEK_TITLE" "$MEDIATHEK_BODY" | sendmail -t'
+command = ""
+# Also run the command immediately when a single download fails
+on_failure = true
+# New videos in the inbox, one message per run of `mediathek search` (the timer, not searches in the TUI).
+# Subscriptions that queue their hits are not included, their downloads are reported anyway.
+on_new_hits = true
+# Subscriptions without a successful search for 24 hours, reported once until they work again
+on_search_failure = true
+# Terminal bell in the TUI when the queue is done (tmux flags the window in the status line)
+bell = true
